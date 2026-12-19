@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17151b">
+<title>The Castle — The Traitors</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#111016;--panel:#201d27;--gold:#d8bd82;--muted:#b8b1c0;--line:#403947;--red:#a83d48}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#302635 0,#111016 55%);color:#f7f2e9;font:16px system-ui,-apple-system,sans-serif;min-height:100vh}
+main{max-width:720px;margin:auto;padding:22px 16px 50px}.brand{text-align:center;letter-spacing:.24em;color:var(--gold);font-size:12px;margin:12px 0}
+h1{text-align:center;font-family:Georgia,serif;font-size:clamp(36px,9vw,58px);font-weight:normal;letter-spacing:.07em;margin:4px 0}
+.sub{text-align:center;color:var(--muted);margin:0 0 24px}.card{background:rgba(32,29,39,.94);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 12px 35px #0005}
+h2{font:normal 23px Georgia,serif;color:var(--gold);margin:0 0 14px}label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
+input,select{width:100%;padding:13px 12px;border:1px solid #5b5262;border-radius:10px;background:#15131a;color:#fff;font-size:16px}
+button{border:0;border-radius:11px;padding:13px 16px;background:var(--gold);color:#211a19;font-weight:750;font-size:15px;width:100%;margin-top:12px;cursor:pointer}
+button.secondary{background:#393340;color:#fff;border:1px solid #5b5262}button.danger{background:#71313a;color:white}
+button:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hidden{display:none!important}
+.notice{padding:12px;border-radius:10px;background:#302b37;color:#e9dfcc;font-size:14px;line-height:1.45}.status{color:var(--muted);font-size:13px;min-height:20px;margin-top:10px}
+.players{list-style:none;padding:0;margin:0}.players li{display:flex;justify-content:space-between;padding:11px 2px;border-bottom:1px solid var(--line)}.pill{font-size:11px;color:var(--gold);border:1px solid #766443;border-radius:30px;padding:3px 8px}
+.role{font:normal 38px Georgia,serif;text-align:center;padding:24px 4px;color:var(--gold);text-transform:uppercase;letter-spacing:.12em}.role.faithful{color:#d9e5ee}.role.traitor{color:#e36d76}
+footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
+</style>
+</head>
+<body><main>
+<div class="brand">A GAME OF TRUST & DECEPTION</div><h1>THE CASTLE</h1><p class="sub">Six chairs. Hidden identities. Who can you trust?</p>
+
+<section class="card" id="config">
+<h2>Connect your castle</h2>
+<div class="notice">Enter your Supabase project URL and public anon/publishable key. These are project settings, not your password or service-role key.</div>
+<label>Project URL</label><input id="projectUrl" placeholder="https://your-project.supabase.co" autocomplete="url">
+<label>Publishable / anon key</label><input id="anonKey" placeholder="Paste your public anon key">
+<button id="connectBtn">Connect to the castle</button>
+<div class="status" id="connectStatus"></div>
+</section>
+
+<section class="card hidden" id="home">
+<h2>Enter the castle</h2>
+<label>Your player name</label><input id="playerName" maxlength="24" placeholder="Your name">
+<div class="grid">
+<div><label>Players (4–12)</label><select id="maxPlayers"><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>
+<div><label>Traitors</label><select id="traitorCount"><option selected>1</option><option>2</option><option>3</option></select></div>
+</div>
+<button id="createBtn">Create a new game</button>
+<div style="text-align:center;color:var(--muted);margin:13px">— OR JOIN AN EXISTING GAME —</div>
+<label>Room code</label><input id="roomCode" maxlength="6" placeholder="E.G. A1B2C3" autocapitalize="characters">
+<button class="secondary" id="joinBtn">Join game</button>
+<div class="status" id="homeStatus"></div>
+</section>
+
+<section class="card hidden" id="lobby">
+<h2>The castle lobby</h2>
+<div class="notice">Room code: <strong id="roomCodeDisplay" style="letter-spacing:.15em;font-size:20px"></strong><br>Share this code with the other players.</div>
+<p id="roomSummary" style="color:var(--muted)"></p>
+<ul class="players" id="playerList"></ul>
+<div id="hostControls" class="hidden"><button id="startBtn">Begin the game</button></div>
+<div id="waitingText" class="notice" style="margin-top:14px">Waiting for the host to begin…</div>
+<button class="secondary" id="roleBtn">Reveal my secret role</button>
+<div id="rolePanel" class="hidden">
+<div class="role" id="roleText"></div>
+<p id="roleHint" style="text-align:center;color:var(--muted)"></p>
+</div>
+<div class="status" id="lobbyStatus"></div>
+</section>
+<footer>Keep your screen private. Never share your role with another player.</footer>
+</main>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ let sb=null, roomCode=null, currentUser=null, poller=null, myRole=null;
+ const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
+ const status=(id,msg)=>$(id).textContent=msg;
+ const invoke=async(name,args)=>{
+   const {data,error}=await sb.rpc(name,args);
+   if(error) throw error;
+   return data;
+ };
+ async function connect(){
+   try{
+     const url=$('projectUrl').value.trim(), key=$('anonKey').value.trim();
+     if(!url.startsWith('https://')||!key) throw new Error('Enter your project URL and public anon/publishable key.');
+     sb=window.supabase.createClient(url,key);
+     let {data,error}=await sb.auth.getSession();
+     if(error) throw error;
+     if(!data.session){
+       const result=await sb.auth.signInAnonymously();
+       if(result.error) throw result.error;
+       data={session:result.data.session};
+     }
+     currentUser=data.session.user;
+     sessionStorage.setItem('castle_url',url);sessionStorage.setItem('castle_key',key);
+     show('config',false);show('home');
+     status('homeStatus','Connected. Choose a name to create or join a game.');
+   }catch(e){status('connectStatus',e.message||String(e));}
+ }
+ async function refresh(){
+   if(!sb||!roomCode)return;
+   try{
+     const {data:room,error:rerr}=await sb.from('rooms').select('*').eq('room_code',roomCode).single();
+     if(rerr) throw rerr;
+     const {data:players,error:perr}=await sb.from('players').select('id,display_name,seat,is_alive,user_id').eq('room_id',room.id).order('seat');
+     if(perr) throw perr;
+     $('roomCodeDisplay').textContent=roomCode;
+     $('roomSummary').textContent=`${players.length} / ${room.max_players} players · ${room.traitor_count} hidden Traitor${room.traitor_count===1?'':'s'}`;
+     $('playerList').innerHTML='';
+     players.forEach(p=>{
+       const li=document.createElement('li');
+       const name=document.createElement('span');name.textContent=`${p.seat}. ${p.display_name}`;
+       const tag=document.createElement('span');tag.className='pill';tag.textContent=p.user_id===currentUser.id?'YOU':'JOINED';
+       li.append(name,tag);$('playerList').append(li);
+     });
+     const isHost=room.host_user_id===currentUser.id;
+     show('hostControls',isHost && room.status==='lobby');
+     show('waitingText',room.status==='lobby');
+     $('startBtn').disabled=players.length<4;
+     if(room.status==='active'){
+       status('lobbyStatus','The game has begun. Reveal your role privately.');
+     }
+     if(room.status==='lobby' && myRole){myRole=null;show('rolePanel',false);}
+   }catch(e){status('lobbyStatus',e.message||String(e));}
+ }
+ async function enterRoom(code){
+   roomCode=code.toUpperCase();
+   show('home',false);show('lobby');
+   await refresh();
+   if(poller)clearInterval(poller);
+   poller=setInterval(refresh,3000);
+ }
+ $('connectBtn').onclick=connect;
+ $('createBtn').onclick=async()=>{
+   try{
+     const name=$('playerName').value.trim();if(!name)throw new Error('Enter your name.');
+     const n=Number($('maxPlayers').value),t=Number($('traitorCount').value);
+     if(t>=n-1)throw new Error('Choose fewer Traitors.');
+     const result=await invoke('create_game',{p_display_name:name,p_max_players:n,p_traitor_count:t});
+     await enterRoom(result[0].room_code);
+   }catch(e){status('homeStatus',e.message||String(e));}
+ };
+ $('joinBtn').onclick=async()=>{
+   try{
+     const name=$('playerName').value.trim(),code=$('roomCode').value.trim().toUpperCase();
+     if(!name||!code)throw new Error('Enter your name and room code.');
+     await invoke('join_game',{p_room_code:code,p_display_name:name});
+     await enterRoom(code);
+   }catch(e){status('homeStatus',e.message||String(e));}
+ };
+ $('startBtn').onclick=async()=>{
+   try{await invoke('start_game',{p_room_code:roomCode});await refresh();status('lobbyStatus','The game has begun. Everyone can now reveal their role.');}
+   catch(e){status('lobbyStatus',e.message||String(e));}
+ };
+ $('roleBtn').onclick=async()=>{
+   try{
+     myRole=await invoke('get_my_role',{p_room_code:roomCode});
+     $('roleText').textContent=myRole;
+     $('roleText').className='role '+myRole;
+     $('roleHint').textContent=myRole==='traitor'?'Your identity is secret. Do not reveal yourself.':'You are Faithful. Find the Traitor.';
+     show('rolePanel');
+   }catch(e){status('lobbyStatus',e.message||String(e));}
+ };
+ const savedUrl=sessionStorage.getItem('castle_url'),savedKey=sessionStorage.getItem('castle_key');
+ if(savedUrl&&savedKey){$('projectUrl').value=savedUrl;$('anonKey').value=savedKey;}
+})();
+</script></body></html>
