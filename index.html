@@ -40,7 +40,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <h2>Enter the castle</h2>
 <label>Your player name</label><input id="playerName" maxlength="24" placeholder="Your name">
 <div class="grid">
-<div><label>Players (4–12)</label><select id="maxPlayers"><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>
+<div><label>Players (2–12)</label><select id="maxPlayers"><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>
 <div><label>Traitors</label><select id="traitorCount"><option selected>1</option><option>2</option><option>3</option></select></div>
 </div>
 <button id="createBtn">Create a new game</button>
@@ -64,7 +64,6 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 </div>
 <div class="status" id="lobbyStatus"></div>
 </section>
-
 <section class="card hidden" id="gameStage">
 <h2>The game is underway</h2>
 <div class="notice">Current stage</div>
@@ -73,12 +72,9 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <div class="hidden" id="phaseHostControls">
   <p style="color:var(--muted);font-size:13px">Host controls — choose the next stage:</p>
   <div class="phase-buttons">
-    <button data-phase="mission">Mission</button>
-    <button data-phase="murder">Murder</button>
-    <button data-phase="breakfast">Breakfast</button>
-    <button data-phase="round_table">Round Table</button>
-    <button data-phase="banishment">Banishment</button>
-    <button data-phase="finale">Finale</button>
+    <button data-phase="mission">Mission</button><button data-phase="murder">Murder</button>
+    <button data-phase="breakfast">Breakfast</button><button data-phase="round_table">Round Table</button>
+    <button data-phase="banishment">Banishment</button><button data-phase="finale">Finale</button>
   </div>
   <div class="status" id="phaseStatus"></div>
 </div>
@@ -109,9 +105,11 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
        data={session:result.data.session};
      }
      currentUser=data.session.user;
-     sessionStorage.setItem('castle_url',url);sessionStorage.setItem('castle_key',key);
+     localStorage.setItem('castle_url',url);localStorage.setItem('castle_key',key);
      show('config',false);show('home');
      status('homeStatus','Connected. Choose a name to create or join a game.');
+     const savedRoom=localStorage.getItem('castle_room'), savedName=localStorage.getItem('castle_name');
+     if(savedRoom && savedName){$('playerName').value=savedName; await enterRoom(savedRoom);}
    }catch(e){status('connectStatus',e.message||String(e));}
  }
  async function refresh(){
@@ -140,7 +138,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      $('phaseTitle').textContent=phaseNames[phase] || 'Game in progress';
      $('phaseDesc').textContent=phaseDescriptions[phase] || 'The host will update the game stage.';
      show('waitingText',room.status==='lobby');
-     $('startBtn').disabled=players.length<4;
+     $('startBtn').disabled=players.length<2;
      if(room.status==='active'){
        status('lobbyStatus','The game has begun. Reveal your role privately.');
      }
@@ -149,6 +147,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
  }
  async function enterRoom(code){
    roomCode=code.toUpperCase();
+   localStorage.setItem('castle_room',roomCode);
    show('home',false);show('lobby');
    await refresh();
    if(poller)clearInterval(poller);
@@ -161,6 +160,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      const n=Number($('maxPlayers').value),t=Number($('traitorCount').value);
      if(t>=n-1)throw new Error('Choose fewer Traitors.');
      const result=await invoke('create_game',{p_display_name:name,p_max_players:n,p_traitor_count:t});
+     localStorage.setItem('castle_name',name);
      await enterRoom(result[0].room_code);
    }catch(e){status('homeStatus',e.message||String(e));}
  };
@@ -169,6 +169,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      const name=$('playerName').value.trim(),code=$('roomCode').value.trim().toUpperCase();
      if(!name||!code)throw new Error('Enter your name and room code.');
      await invoke('join_game',{p_room_code:code,p_display_name:name});
+     localStorage.setItem('castle_name',name);
      await enterRoom(code);
    }catch(e){status('homeStatus',e.message||String(e));}
  };
@@ -196,7 +197,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      show('rolePanel');
    }catch(e){status('lobbyStatus',e.message||String(e));}
  };
- const savedUrl=sessionStorage.getItem('castle_url'),savedKey=sessionStorage.getItem('castle_key');
- if(savedUrl&&savedKey){$('projectUrl').value=savedUrl;$('anonKey').value=savedKey;}
+ const savedUrl=localStorage.getItem('castle_url'),savedKey=localStorage.getItem('castle_key');
+ if(savedUrl&&savedKey){$('projectUrl').value=savedUrl;$('anonKey').value=savedKey;connect();}
 })();
 </script></body></html>
