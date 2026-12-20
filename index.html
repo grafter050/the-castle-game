@@ -90,7 +90,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <script>
 (() => {
  const $ = id => document.getElementById(id);
- let sb=null, roomCode=null, currentUser=null, poller=null, myRole=null, refreshing=false, lastPlayerSignature='';
+ let sb=null, roomCode=null, currentUser=null, poller=null, myRole=null, refreshing=false, lastPlayerSignature='', breakfastVictimName=null;
  const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
  const status=(id,msg)=>$(id).textContent=msg;
  const invoke=async(name,args)=>{
@@ -125,10 +125,11 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      const {data:room,error:rerr}=await sb.from('rooms').select('*').eq('room_code',roomCode).single();
      if(rerr) throw rerr;
      const phase=room.game_phase || 'lobby';
-     let breakfastVictim=null;
      if(room.status==='active' && ['breakfast','round_table','banishment','finale'].includes(phase)){
-       try{breakfastVictim=await invoke('get_breakfast_murder',{p_room_code:roomCode});}
-       catch(e){status('phaseStatus',e.message||String(e));}
+       try{
+         const revealedVictim=await invoke('get_breakfast_murder',{p_room_code:roomCode});
+         if(revealedVictim) breakfastVictimName=revealedVictim;
+       }catch(e){status('phaseStatus',e.message||String(e));}
      }
      const {data:players,error:perr}=await sb.from('players').select('id,display_name,seat,is_alive,user_id').eq('room_id',room.id).order('seat');
      if(perr) throw perr;
@@ -171,8 +172,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
          if(!targets || !targets.length)status('murderStatus','There are no eligible Faithful players.');
        }catch(e){status('murderStatus',e.message||String(e));}
      }
-     if(breakfastVictim){$('breakfastNotice').textContent=`The Traitor has murdered ${breakfastVictim}. They are out of the game.`;show('breakfastNotice');}
-     else{show('breakfastNotice',false);}
+     if(breakfastVictimName){$('breakfastNotice').textContent=`The Traitor has murdered ${breakfastVictimName}. They are out of the game.`;show('breakfastNotice');}
      $('startBtn').disabled=players.length<2;
      if(room.status==='active'){
        status('lobbyStatus','The game has begun. Reveal your role privately.');
