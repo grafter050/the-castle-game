@@ -66,6 +66,15 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <div class="notice">Current stage</div>
 <div class="phase-title" id="phaseTitle">Waiting for the host</div>
 <p class="phase-desc" id="phaseDesc">The host will move the game through each stage. Your screen will update automatically.</p>
+<div class="card hidden" id="murderPanel" style="margin:16px 0;background:#17141d">
+<h2>Choose your victim</h2>
+<p style="color:var(--muted);font-size:14px">Select one living Faithful player. This choice is secret until Breakfast.</p>
+<label for="murderTarget">Choose a Faithful player</label>
+<select id="murderTarget"><option value="">Loading players…</option></select>
+<button class="danger" id="murderBtn">Confirm murder</button>
+<div class="status" id="murderStatus"></div>
+</div>
+<div class="notice hidden" id="breakfastNotice" style="margin:16px 0"></div>
 <div class="hidden" id="phaseHostControls">
 <p style="color:var(--muted);font-size:13px">Host controls — choose the next stage:</p>
 <div class="phase-buttons">
@@ -122,7 +131,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      players.forEach(p=>{
        const li=document.createElement('li');
        const name=document.createElement('span');name.textContent=`${p.seat}. ${p.display_name}`;
-       const tag=document.createElement('span');tag.className='pill';tag.textContent=p.user_id===currentUser.id?'YOU':'JOINED';
+       const tag=document.createElement('span');tag.className='pill';tag.textContent=!p.is_alive?'OUT':(p.user_id===currentUser.id?'YOU':'JOINED');
        li.append(name,tag);$('playerList').append(li);
      });
      const isHost=room.host_user_id===currentUser.id;
@@ -135,6 +144,30 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      $('phaseTitle').textContent=phaseNames[phase] || 'Game in progress';
      $('phaseDesc').textContent=phaseDescriptions[phase] || 'The host will update the game stage.';
      show('waitingText',room.status==='lobby');
+
+     // Only a player who has privately revealed the Traitor role sees murder controls.
+     show('murderPanel',room.status==='active' && phase==='murder' && myRole==='traitor');
+     show('breakfastNotice',false);
+     if(room.status==='active' && phase==='murder' && myRole==='traitor'){
+       try{
+         const targets=await invoke('get_murder_targets',{p_room_code:roomCode});
+         const select=$('murderTarget'), previous=select.value;
+         select.innerHTML='<option value="">Select a player…</option>';
+         (targets||[]).forEach(target=>{
+           const option=document.createElement('option');
+           option.value=target.player_id;option.textContent=target.display_name;
+           select.append(option);
+         });
+         if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
+         if(!targets || !targets.length)status('murderStatus','There are no eligible Faithful players.');
+       }catch(e){status('murderStatus',e.message||String(e));}
+     }
+     if(room.status==='active' && ['breakfast','round_table','banishment','finale'].includes(phase)){
+       try{
+         const victim=await invoke('get_breakfast_murder',{p_room_code:roomCode});
+         if(victim){$('breakfastNotice').textContent=`The Traitor has murdered ${victim}. They are out of the game.`;show('breakfastNotice');}
+       }catch(e){status('phaseStatus',e.message||String(e));}
+     }
      $('startBtn').disabled=players.length<2;
      if(room.status==='active'){
        status('lobbyStatus','The game has begun. Reveal your role privately.');
@@ -193,7 +226,18 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      $('roleText').className='role '+myRole;
      $('roleHint').textContent=myRole==='traitor'?'Your identity is secret. Do not reveal yourself.':'You are Faithful. Find the Traitor.';
      show('rolePanel');
+     await refresh();
    }catch(e){status('lobbyStatus',e.message||String(e));}
+ };
+ $('murderBtn').onclick=async()=>{
+   try{
+     const targetId=$('murderTarget').value;
+     if(!targetId)throw new Error('Choose a player first.');
+     $('murderBtn').disabled=true;
+     await invoke('choose_murder',{p_room_code:roomCode,p_target_player_id:targetId});
+     status('murderStatus','Your murder choice has been saved. It will be revealed at Breakfast.');
+   }catch(e){status('murderStatus',e.message||String(e));}
+   finally{$('murderBtn').disabled=false;}
  };
  const savedUrl=localStorage.getItem('castle_url'),savedKey=localStorage.getItem('castle_key');
  if(savedUrl&&savedKey){$('projectUrl').value=savedUrl;$('anonKey').value=savedKey;connect();}
