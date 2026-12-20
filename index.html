@@ -20,6 +20,7 @@ button:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-
 .notice{padding:12px;border-radius:10px;background:#302b37;color:#e9dfcc;font-size:14px;line-height:1.45}.status{color:var(--muted);font-size:13px;min-height:20px;margin-top:10px}
 .players{list-style:none;padding:0;margin:0}.players li{display:flex;justify-content:space-between;padding:11px 2px;border-bottom:1px solid var(--line)}.pill{font-size:11px;color:var(--gold);border:1px solid #766443;border-radius:30px;padding:3px 8px}
 .role{font:normal 38px Georgia,serif;text-align:center;padding:24px 4px;color:var(--gold);text-transform:uppercase;letter-spacing:.12em}.role.faithful{color:#d9e5ee}.role.traitor{color:#e36d76}
+.phase-title{font:normal 29px Georgia,serif;color:var(--gold);text-align:center;margin:12px 0}.phase-desc{text-align:center;color:var(--muted);line-height:1.5}.phase-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.phase-buttons button{margin-top:8px}
 footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 </style>
 </head>
@@ -62,6 +63,25 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <p id="roleHint" style="text-align:center;color:var(--muted)"></p>
 </div>
 <div class="status" id="lobbyStatus"></div>
+</section>
+
+<section class="card hidden" id="gameStage">
+<h2>The game is underway</h2>
+<div class="notice">Current stage</div>
+<div class="phase-title" id="phaseTitle">Waiting for the host</div>
+<p class="phase-desc" id="phaseDesc">The host will move the game through each stage. Your screen will update automatically.</p>
+<div class="hidden" id="phaseHostControls">
+  <p style="color:var(--muted);font-size:13px">Host controls — choose the next stage:</p>
+  <div class="phase-buttons">
+    <button data-phase="mission">Mission</button>
+    <button data-phase="murder">Murder</button>
+    <button data-phase="breakfast">Breakfast</button>
+    <button data-phase="round_table">Round Table</button>
+    <button data-phase="banishment">Banishment</button>
+    <button data-phase="finale">Finale</button>
+  </div>
+  <div class="status" id="phaseStatus"></div>
+</div>
 </section>
 <footer>Keep your screen private. Never share your role with another player.</footer>
 </main>
@@ -112,6 +132,13 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
      });
      const isHost=room.host_user_id===currentUser.id;
      show('hostControls',isHost && room.status==='lobby');
+     show('gameStage',room.status==='active');
+     show('phaseHostControls',isHost && room.status==='active');
+     const phase=room.game_phase || 'lobby';
+     const phaseNames={lobby:'Waiting for the host',mission:'Mission',murder:'Murder',breakfast:'Breakfast',round_table:'Round Table',banishment:'Banishment',finale:'Finale'};
+     const phaseDescriptions={lobby:'The host can now choose the first stage.',mission:'The players take part in the mission.',murder:'The Traitor or Traitors secretly choose a player to murder.',breakfast:'The players gather to discover who is missing.',round_table:'Discuss suspicions and decide who to vote for.',banishment:'The banished player leaves the game and may reveal their role.',finale:'The remaining players face the final decision.'};
+     $('phaseTitle').textContent=phaseNames[phase] || 'Game in progress';
+     $('phaseDesc').textContent=phaseDescriptions[phase] || 'The host will update the game stage.';
      show('waitingText',room.status==='lobby');
      $('startBtn').disabled=players.length<4;
      if(room.status==='active'){
@@ -149,6 +176,17 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
    try{await invoke('start_game',{p_room_code:roomCode});await refresh();status('lobbyStatus','The game has begun. Everyone can now reveal their role.');}
    catch(e){status('lobbyStatus',e.message||String(e));}
  };
+ document.querySelectorAll('[data-phase]').forEach(button=>{
+   button.onclick=async()=>{
+     try{
+       button.disabled=true;
+       await invoke('advance_game_phase',{p_room_code:roomCode,p_game_phase:button.dataset.phase});
+       await refresh();
+       status('phaseStatus','Stage updated for everyone.');
+     }catch(e){status('phaseStatus',e.message||String(e));}
+     finally{button.disabled=false;}
+   };
+ });
  $('roleBtn').onclick=async()=>{
    try{
      myRole=await invoke('get_my_role',{p_room_code:roomCode});
