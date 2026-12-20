@@ -90,7 +90,7 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <script>
 (() => {
  const $ = id => document.getElementById(id);
- let sb=null, roomCode=null, currentUser=null, poller=null, myRole=null;
+ let sb=null, roomCode=null, currentUser=null, poller=null, myRole=null, refreshing=false, lastPlayerSignature='';
  const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
  const status=(id,msg)=>$(id).textContent=msg;
  const invoke=async(name,args)=>{
@@ -119,26 +119,36 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
    }catch(e){status('connectStatus',e.message||String(e));}
  }
  async function refresh(){
-   if(!sb||!roomCode)return;
+   if(!sb||!roomCode||refreshing)return;
+   refreshing=true;
    try{
      const {data:room,error:rerr}=await sb.from('rooms').select('*').eq('room_code',roomCode).single();
      if(rerr) throw rerr;
+     const phase=room.game_phase || 'lobby';
+     let breakfastVictim=null;
+     if(room.status==='active' && ['breakfast','round_table','banishment','finale'].includes(phase)){
+       try{breakfastVictim=await invoke('get_breakfast_murder',{p_room_code:roomCode});}
+       catch(e){status('phaseStatus',e.message||String(e));}
+     }
      const {data:players,error:perr}=await sb.from('players').select('id,display_name,seat,is_alive,user_id').eq('room_id',room.id).order('seat');
      if(perr) throw perr;
      $('roomCodeDisplay').textContent=roomCode;
      $('roomSummary').textContent=`${players.length} / ${room.max_players} players · ${room.traitor_count} hidden Traitor${room.traitor_count===1?'':'s'}`;
-     $('playerList').innerHTML='';
-     players.forEach(p=>{
-       const li=document.createElement('li');
-       const name=document.createElement('span');name.textContent=`${p.seat}. ${p.display_name}`;
-       const tag=document.createElement('span');tag.className='pill';tag.textContent=!p.is_alive?'OUT':(p.user_id===currentUser.id?'YOU':'JOINED');
-       li.append(name,tag);$('playerList').append(li);
-     });
+     const playerSignature=players.map(p=>`${p.id}:${p.display_name}:${p.seat}:${p.is_alive}:${p.user_id}`).join('|');
+     if(playerSignature!==lastPlayerSignature){
+       lastPlayerSignature=playerSignature;
+       $('playerList').innerHTML='';
+       players.forEach(p=>{
+         const li=document.createElement('li');
+         const name=document.createElement('span');name.textContent=`${p.seat}. ${p.display_name}`;
+         const tag=document.createElement('span');tag.className='pill';tag.textContent=!p.is_alive?'OUT':(p.user_id===currentUser.id?'YOU':'JOINED');
+         li.append(name,tag);$('playerList').append(li);
+       });
+     }
      const isHost=room.host_user_id===currentUser.id;
      show('hostControls',isHost && room.status==='lobby');
      show('gameStage',room.status==='active');
      show('phaseHostControls',isHost && room.status==='active');
-     const phase=room.game_phase || 'lobby';
      const phaseNames={lobby:'Waiting for the host',mission:'Mission',murder:'Murder',breakfast:'Breakfast',round_table:'Round Table',banishment:'Banishment',finale:'Finale'};
      const phaseDescriptions={lobby:'The host can now choose the first stage.',mission:'The players take part in the mission.',murder:'The Traitor or Traitors secretly choose a player to murder.',breakfast:'The players gather to discover who is missing.',round_table:'Discuss suspicions and decide who to vote for.',banishment:'The banished player leaves the game and may reveal their role.',finale:'The remaining players face the final decision.'};
      $('phaseTitle').textContent=phaseNames[phase] || 'Game in progress';
@@ -147,7 +157,6 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 
      // Only a player who has privately revealed the Traitor role sees murder controls.
      show('murderPanel',room.status==='active' && phase==='murder' && myRole==='traitor');
-     show('breakfastNotice',false);
      if(room.status==='active' && phase==='murder' && myRole==='traitor'){
        try{
          const targets=await invoke('get_murder_targets',{p_room_code:roomCode});
@@ -162,18 +171,15 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
          if(!targets || !targets.length)status('murderStatus','There are no eligible Faithful players.');
        }catch(e){status('murderStatus',e.message||String(e));}
      }
-     if(room.status==='active' && ['breakfast','round_table','banishment','finale'].includes(phase)){
-       try{
-         const victim=await invoke('get_breakfast_murder',{p_room_code:roomCode});
-         if(victim){$('breakfastNotice').textContent=`The Traitor has murdered ${victim}. They are out of the game.`;show('breakfastNotice');}
-       }catch(e){status('phaseStatus',e.message||String(e));}
-     }
+     if(breakfastVictim){$('breakfastNotice').textContent=`The Traitor has murdered ${breakfastVictim}. They are out of the game.`;show('breakfastNotice');}
+     else{show('breakfastNotice',false);}
      $('startBtn').disabled=players.length<2;
      if(room.status==='active'){
        status('lobbyStatus','The game has begun. Reveal your role privately.');
      }
      if(room.status==='lobby' && myRole){myRole=null;show('rolePanel',false);}
    }catch(e){status('lobbyStatus',e.message||String(e));}
+   finally{refreshing=false;}
  }
  async function enterRoom(code){
    roomCode=code.toUpperCase();
