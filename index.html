@@ -26,7 +26,6 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 </head>
 <body><main>
 <div class="brand">A GAME OF TRUST & DECEPTION</div><h1>THE CASTLE</h1><p class="sub">Six chairs. Hidden identities. Who can you trust?</p>
-
 <section class="card" id="config">
 <h2>Connect your castle</h2>
 <div class="notice">Enter your Supabase project URL and public anon/publishable key. These are project settings, not your password or service-role key.</div>
@@ -35,7 +34,6 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <button id="connectBtn">Connect to the castle</button>
 <div class="status" id="connectStatus"></div>
 </section>
-
 <section class="card hidden" id="home">
 <h2>Enter the castle</h2>
 <label>Your player name</label><input id="playerName" maxlength="24" placeholder="Your name">
@@ -49,7 +47,6 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <button class="secondary" id="joinBtn">Join game</button>
 <div class="status" id="homeStatus"></div>
 </section>
-
 <section class="card hidden" id="lobby">
 <h2>The castle lobby</h2>
 <div class="notice">Room code: <strong id="roomCodeDisplay" style="letter-spacing:.15em;font-size:20px"></strong><br>Share this code with the other players.</div>
@@ -70,13 +67,13 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
 <div class="phase-title" id="phaseTitle">Waiting for the host</div>
 <p class="phase-desc" id="phaseDesc">The host will move the game through each stage. Your screen will update automatically.</p>
 <div class="hidden" id="phaseHostControls">
-  <p style="color:var(--muted);font-size:13px">Host controls — choose the next stage:</p>
-  <div class="phase-buttons">
-    <button data-phase="mission">Mission</button><button data-phase="murder">Murder</button>
-    <button data-phase="breakfast">Breakfast</button><button data-phase="round_table">Round Table</button>
-    <button data-phase="banishment">Banishment</button><button data-phase="finale">Finale</button>
-  </div>
-  <div class="status" id="phaseStatus"></div>
+<p style="color:var(--muted);font-size:13px">Host controls — choose the next stage:</p>
+<div class="phase-buttons">
+<button data-phase="mission">Mission</button><button data-phase="murder">Murder</button>
+<button data-phase="breakfast">Breakfast</button><button data-phase="round_table">Round Table</button>
+<button data-phase="banishment">Banishment</button><button data-phase="finale">Finale</button>
+</div>
+<div class="status" id="phaseStatus"></div>
 </div>
 </section>
 <footer>Keep your screen private. Never share your role with another player.</footer>
@@ -158,7 +155,8 @@ footer{text-align:center;color:#817989;font-size:12px;margin-top:25px}
    try{
      const name=$('playerName').value.trim();if(!name)throw new Error('Enter your name.');
      const n=Number($('maxPlayers').value),t=Number($('traitorCount').value);
-     if(t>=n-1)throw new Error('Choose fewer Traitors.');
+     // One Traitor and one Faithful is a valid two-player test game.
+     if(t<1 || t>=n)throw new Error('Choose fewer Traitors than players.');
      const result=await invoke('create_game',{p_display_name:name,p_max_players:n,p_traitor_count:t});
      localStorage.setItem('castle_name',name);
      await enterRoom(result[0].room_code);
